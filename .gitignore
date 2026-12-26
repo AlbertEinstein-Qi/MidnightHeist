@@ -1,0 +1,17 @@
+/*
+!/.gitignore
+!/README.md
+!/ProjectSettings/
+!/Packages/
+/Packages/*
+!/Packages/manifest.json
+!/Packages/packages-lock.json
+!/Assets/
+/Assets/*
+!Assets/Midnight/
+!Assets/Midnight.meta
+!Assets/Lab03/
+!Assets/Lab03.meta
+*.unitypackage*
+*.keystore
+.env*
