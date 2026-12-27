@@ -15,3 +15,5 @@
 *.unitypackage*
 *.keystore
 .env*
+!Assets/LabSceneSwitch.cs
+!Assets/LabSceneSwitch.cs.meta

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 using P=RobberBehaviour.Phase;
@@ -23,7 +23,37 @@ public class HeistGame : MonoBehaviour
     Light torch;
     Vector3 home;
     Quaternion facing;
-    public bool Evading=>evading;
+    public LabEvasion Planner {get;private set;}
+    public bool Evading=>evading || Planner?.Action!=null;
+    public bool AutoLab=>mode==1 && Planner!=null;
+    public void ConfigureLab(bool auto)
+    {
+        if(mode!=1)return;
+        if(security){security.Shutdown();Destroy(security);security=null;}
+        ai.AvoidThreat=null;
+        Planner=null;
+        ai.Agent.isStopped=false;
+        guard.updateRotation=false;guard.isStopped=false;
+        ai.Restart();guard.ResetPath();guard.Warp(home);guard.transform.rotation=facing;
+        paused=ended=asGuard=overview=slow=alerted=false;elapsed=0;until=0;stamina=1;alarms=0;
+        torch.enabled=false;yaw=-12;snap=true;Clock();
+        if(!auto)return;
+        security=gameObject.AddComponent<SecurityTeam>();
+        security.SetupLab(ai,guard,difficulty);
+        Planner=new LabEvasion(ai,security);
+        ai.AvoidThreat=Planner.Tick;
+        ai.money=400;
+    }
+    public void ToggleOfficer()
+    {
+        asGuard=!asGuard;
+        if(AutoLab)
+        {
+            security.ManualLead=asGuard;
+            guard.ResetPath();guard.updateRotation=!asGuard;
+        }
+        yaw=Player.transform.eulerAngles.y;snap=true;overview=false;
+    }
     public float gadget;
     public int alarms;
     bool alerted;
@@ -57,7 +87,7 @@ public class HeistGame : MonoBehaviour
         asGuard=mode==2;
         snap=true;
         limit=mode==1?0:mode==2?110+20*difficulty:300-60*difficulty;
-        if(mode==1)return;
+        if(mode==1){ConfigureLab(true);return;}
         ai.money=400;
         if(mode==2)
         {
@@ -119,12 +149,7 @@ public class HeistGame : MonoBehaviour
     }
     public void Pause(){if(ended||mode==0)return; paused=!paused; Clock();}
     public void Clock(){Time.timeScale=paused||ended?0:slow?.35f:1;}
-    public void ResetLab()
-    {
-        ai.Restart();guard.ResetPath();guard.Warp(home);guard.transform.rotation=facing;
-        paused=ended=asGuard=overview=slow=false;elapsed=0;until=0;stamina=1;
-        torch.enabled=false; yaw=-12;snap=true;Clock();
-    }
+    public void ResetLab()=>ConfigureLab(AutoLab);
     public static float Flat(Vector3 a,Vector3 b){a.y=b.y;return (a-b).magnitude;}
     public void End(bool success,string description)
     {
@@ -175,7 +200,8 @@ public class HeistGame : MonoBehaviour
         if(Input.GetKeyDown(KeyCode.T)){slow=!slow;Clock();}
         if(mode==1)
         {
-            if(Input.GetKeyDown(KeyCode.C)){asGuard=!asGuard; yaw=Player.transform.eulerAngles.y;snap=true;overview=false;}
+            if(Input.GetKeyDown(KeyCode.B)){ConfigureLab(!AutoLab);return;}
+            if(Input.GetKeyDown(KeyCode.C))ToggleOfficer();
             if(ai.Current==P.Standby || ai.Current==P.Blocked)
             {
                 if(Input.GetKeyDown(KeyCode.Alpha1))ai.Front.SetLock(!ai.Front.isLocked);
@@ -214,8 +240,22 @@ public class HeistGame : MonoBehaviour
         if(!asGuard)torch.enabled=false;
         torch.transform.SetPositionAndRotation(guard.transform.position+Vector3.up*.45f,guard.transform.rotation);
         if(ended)return;
+        if(AutoLab && (ai.Current==P.Caught || ai.Current==P.Complete))
+        {
+            foreach(var officer in security.officers)if(!officer.isStopped)officer.isStopped=true;
+            objective=ai.Current==P.Complete?"撤离成功  +300    R 重开":"警卫拦截成功    R 重开";
+            return;
+        }
         elapsed+=Time.deltaTime;
-        if(security)
+        if(AutoLab)
+        {
+            if(ai.Current!=P.Caught && ai.Current!=P.Complete)
+            {
+                security.Step(false);
+                if(security.caught && ai.Running)ai.Catch();
+            }
+        }
+        else if(security)
         {
             gadget=Mathf.Max(0,gadget-Time.deltaTime);
             if(Input.GetKeyDown(KeyCode.Q) && gadget<=0)
@@ -231,7 +271,7 @@ public class HeistGame : MonoBehaviour
             else if(ai.Current==P.Complete)End(mode==3,"钻石已运离美术馆");
             else if(elapsed>=limit)End(mode==2,mode==2?"守馆成功":"撤离超时");
         }
-        objective=Time.time<until?hint:mode==1?tasks[(int)ai.Current]:
+        objective=Time.time<until?hint:mode==1?(AutoLab && ai.Current==P.Standby && ai.money<500?"观察巡逻路线":(ai.Running?Planner?.Action:null)??tasks[(int)ai.Current]):
             mode==2?(evading?"小偷正在躲避追捕":ai.Carrying?"截断小偷的撤离路线":"找到小偷，近身按 E 抓捕"):
             ai.Carrying?"到货车尾部按 E 交付":ai.Front.IsOpen||ai.Back.IsOpen?"靠近钻石按 E 拾取":ai.Front.isLocked?"绕至后门，按 E 开门":"靠近入口，按 E 开门";
     }
@@ -269,3 +309,6 @@ public class HeistGame : MonoBehaviour
     }
     void OnDestroy(){Time.timeScale=1;}
 }
+
+
+

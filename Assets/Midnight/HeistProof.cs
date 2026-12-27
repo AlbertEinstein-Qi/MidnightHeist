@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections;
 using P=RobberBehaviour.Phase;
 
@@ -61,6 +61,7 @@ public class HeistProof:MonoBehaviour
             if(!Application.isEditor)ScreenCapture.CaptureScreenshot("Menu.png");
             yield return new WaitForSecondsRealtime(.35f);
             g.Begin(1);
+            g.ConfigureLab(false);
             ai.money=500;
             yield return new WaitForSeconds(.5f);
             if(!Verify(ai.Current==P.Standby && ai.Agent.isOnNavMesh && g.guard.isOnNavMesh,"threshold500"))yield break;
@@ -124,3 +125,5 @@ public class HeistProof:MonoBehaviour
         round++;g.Menu();
     }
 }
+
+

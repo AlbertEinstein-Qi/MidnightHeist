@@ -35,7 +35,7 @@ public static class HeistBuild
     }
     public static void Export()
     {
-        var report=BuildPipeline.BuildPlayer(new[]{path},"../MidnightHeist/MidnightHeist.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
+        var report=BuildPipeline.BuildPlayer(new[]{path,GalleryBuild.ScenePath},"../MidnightHeist/MidnightHeist.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Export failed");
     }
     public static void Open()

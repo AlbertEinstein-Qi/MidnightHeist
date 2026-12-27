@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Status = Node.Status;
@@ -41,7 +41,35 @@ public sealed class SecurityTeam : MonoBehaviour
     Material blue, amber, red, device, beam;
     float clock, pulse, reportUntil;
     Vector3 report;
-    bool thief;
+    bool thief,lab;
+    public bool ManualLead;
+    static readonly Vector3[][] labRoutes={
+        new[]{Point(14,24),Point(14,5),Point(3,5),Point(3,9),Point(14,9)},
+        new[]{Point(-6,35),Point(-6,9),Point(-3,6),Point(-3,37),Point(9,37)}
+    };
+    public void SetupLab(RobberBehaviour ai,NavMeshAgent guard,int difficulty)
+    {
+        lab=true;
+        Setup(ai,guard,difficulty,true);
+    }
+    public float Exposure(Vector3 point,float seconds)
+    {
+        float risk=0;
+        foreach(var w in watches)
+        {
+            var a=w.agent;
+            Vector3 eye=a.transform.position;
+            if(a.hasPath && !(ManualLead && a==officers[0]))
+                eye=Vector3.MoveTowards(eye,a.steeringTarget,a.speed*seconds);
+            eye.y=point.y=2.65f;
+            Vector3 d=point-eye;
+            float r=d.magnitude;
+            if(r>w.distance || Physics.Linecast(eye,point,Mask))continue;
+            if(r<2)risk+=3;
+            else if(Vector3.Angle(a.transform.forward,d)<w.halfAngle+6)risk+=2-r/w.distance;
+        }
+        return risk;
+    }
     float disabledUntil;
     public float Offline=>Mathf.Max(0,disabledUntil-clock);
     public void Jam(){disabledUntil=clock+9;}
@@ -78,10 +106,10 @@ public sealed class SecurityTeam : MonoBehaviour
         device=Tint(new Color(.08f,.14f,.24f,1));
         beam=Tint(new Color(1,.08f,.17f,.94f));
         // The human officer commands a smaller support unit.
-        int count=thief ? 1+level*2 : 1+level;
+        int count=lab?2:thief ? 1+level*2 : 1+level;
         for(int i=0;i<count;i++)
         {
-            var route=circuits[i];
+            var route=lab?labRoutes[i]:circuits[i];
             var cop=thief && i==0 ? guard : Instantiate(guard,route[0]+Vector3.up,Quaternion.identity,rig);
             cop.name="Patrol "+(i+1);
             cop.enabled=true;
@@ -102,6 +130,7 @@ public sealed class SecurityTeam : MonoBehaviour
             w.decision.AddChild(new Leaf("巡逻",()=>Patrol(w)));
             AddSector(w);
         }
+        if(lab)return;
         CameraPost(16,8,-20); CameraPost(-8,23,12);
         if(level>0)
         {
@@ -202,7 +231,7 @@ public sealed class SecurityTeam : MonoBehaviour
             w.sight=Mathf.MoveTowards(w.sight,w.visible?1:0,Time.deltaTime*(w.visible?.74f+level*.32f:.45f));
             if(w.sight>=.95f && w.visible)Report();
             alert=Mathf.Max(alert,w.sight);
-            if(w.agent && w.agent.isOnNavMesh)w.decision.TickTracked();
+            if(w.agent && w.agent.isOnNavMesh && !(ManualLead && w.agent==officers[0]))w.decision.TickTracked();
             else w.priority=w.visible?1:0;
             rank=Mathf.Max(rank,w.priority);
             if(update)w.fan.sharedMaterial=w.priority>=3||w.sight>.85f?red:w.priority>0||!w.agent?amber:blue;
@@ -214,7 +243,7 @@ public sealed class SecurityTeam : MonoBehaviour
     {
         bool near=w.visible && w.sight>.72f && (w.sensor.position-target.position).sqrMagnitude<2.65f;
         w.contact=near?w.contact+Time.deltaTime:0;
-        if(w.contact<(thief?.32f:1.8f))return Status.FAILURE;
+        if(w.contact<(lab?.72f-.2f*level:thief?.32f:1.8f))return Status.FAILURE;
         caught=true;
         return Status.SUCCESS;
     }
@@ -263,7 +292,7 @@ public sealed class SecurityTeam : MonoBehaviour
     }
     public void Shutdown()
     {
-        if(rig)Destroy(rig.gameObject);
+        if(rig){rig.gameObject.SetActive(false);Destroy(rig.gameObject);}
         foreach(var w in watches)if(w.mesh)Destroy(w.mesh);
         foreach(var m in materials)if(m)Destroy(m);
         watches.Clear();materials.Clear();officers.Clear();beams.Clear();
@@ -271,3 +300,6 @@ public sealed class SecurityTeam : MonoBehaviour
     }
     void OnDestroy()=>Shutdown();
 }
+
+
+
